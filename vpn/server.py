@@ -191,8 +191,8 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(length).decode("utf-8"))
             username = data["username"]
             password = data["password"]
-            if not isinstance(username, str) or not isinstance(password, str):
-                raise ValueError("bad types")
+            if not isinstance(username, str) or not isinstance(password, str) or "\x00" in username or "\x00" in password:
+                raise ValueError("bad types or nul byte")
         except Exception:
             return self.send_json(400, {"detail": "bad_request"})
 

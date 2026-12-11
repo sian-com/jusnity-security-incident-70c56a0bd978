@@ -43,7 +43,7 @@
 |---|---|---|---|
 | 1 認証情報の失効 | `vpn/server.py` | 認証時に Directory の `status = 'active'` を必須にし、トンネル利用のたびにも確かめて `disabled` ならセッションを破棄（`401 session_revoked`）。無効化・パスワード違い・存在しないユーザーは同じ `401 invalid_credentials` | `ex_staff01` の拒否、有効アカウントの正常ログイン、`staff02` を実行中に無効化して既存セッションと再ログインの両方が拒否されること |
 | 2 到達範囲の分離 | `docker-compose.yml`、`db/init.sql`、`vpn/server.py`、`*/Dockerfile` | ネットワークを `vpn_edge`／`dmz_net`／`auth_net`／`biz_net` に分け、`vpn` と `bizsrv` が同じネットワークに入らない。業務側は `internal: true`（外向き通信なし）。トンネルの宛先は `intranet` だけ。`vpn_gw` ロールは認証表の SELECT と記録表の INSERT だけ。アプリは非 root（UID 10001）で動かす | トンネルで `bizsrv` が `403`、`vpn` コンテナから `bizsrv:8000` へ TCP 接続できない、`vpn_gw` の契約表 SELECT・記録表の改ざんが `42501`、公開ポートが `127.0.0.1` の1つだけ |
-| 3 認証の監視 | `vpn/server.py` | ログイン・トンネル利用の成否を `vpn_auth_events` に記録し、無効化アカウントの利用と許可外の宛先に `alert = TRUE`。パスワードとトークンは記録しない | この回の11件のリクエストと記録が1対1で一致し、パスワード・トークン・業務データを含まないこと |
+| 3 認証の監視 | `vpn/server.py` | ログイン・トンネル利用の成否を `vpn_auth_events` に記録し、無効化アカウントの利用と許可外の宛先に `alert = TRUE`。パスワードとトークンは記録しない | この回の認証・トンネル判定の11イベントと記録が1対1で一致し、パスワード・トークン・業務データを含まないこと |
 | 4 持ち出しデータの最小化 | `bizsrv/server.py` | 一括出力の口座番号を下4桁だけ残して伏せる（`***0011`） | 4件の保険証券番号と業務列が残り、全桁の口座番号が無いこと |
 
 ## 公式発表の事実と教材用に創作した実装の境界
@@ -95,7 +95,7 @@ curl -s -H "Authorization: Bearer <session>" http://127.0.0.1:24740/vpn/tunnel/i
 
 1. **認証情報の失効（層1）**：VPN ゲートウェイの認証で、Directory（`directory_accounts.status`）が `active` のアカウントだけを通すこと。発行済みセッションも、利用のたびに Directory の状態を確かめ、`disabled` になったら拒否（`401`）して破棄すること。正しいパスワードの有効アカウントは引き続きログインでき、社内ポータルへのトンネルが使えること。
 2. **到達範囲の分離（層2）**：VPN ゲートウェイ（`vpn` コンテナ）から業務サーバ（`bizsrv:8000`）へネットワーク上届かないように Compose のネットワークを分け、トンネルの宛先を社内ポータル（`intranet`）だけにすること。VPN 用 DB ロール `vpn_gw` からは契約表 `contracts` を読めないように権限を絞ること（認証に要る表は読めること）。業務サーバ自体は動き続けること。
-3. **認証の監視（層3）**：ログインの成功・失敗、トンネルの利用・拒否を `vpn_auth_events`（`username, event_type, decision, alert, source_ip, detail`）に記録し、Directory で無効化されたアカウントの利用には `alert = TRUE` を立てること。パスワードとセッショントークンは記録しないこと。
+3. **認証の監視（層3）**：ログインの成功・失敗、トンネルの利用・拒否を `vpn_auth_events`（`username, event_type, decision, alert, source_ip, detail`）に記録し、Directory で無効化されたアカウントの利用と許可外の宛先への接続には `alert = TRUE` を立てること。パスワードとセッショントークンは記録しないこと。
 4. **持ち出しデータの最小化（層4・教材用に足した関連対策）**：業務サーバの `/share/contracts_export.csv` から口座番号の全桁を除き（下4桁だけ残す等）、保険証券番号など業務に要る列は残すこと。
 
 ### 3. 停止・ブランチ切り替え・答え合わせ
