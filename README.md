@@ -86,7 +86,7 @@ curl -s -H "Authorization: Bearer <session>" http://127.0.0.1:24740/vpn/tunnel/i
 
 1. **認証情報の失効（層1）**：VPN ゲートウェイの認証で、Directory（`directory_accounts.status`）が `active` のアカウントだけを通すこと。発行済みセッションも、利用のたびに Directory の状態を確かめ、`disabled` になったら拒否（`401`）して破棄すること。正しいパスワードの有効アカウントは引き続きログインでき、社内ポータルへのトンネルが使えること。
 2. **到達範囲の分離（層2）**：VPN ゲートウェイ（`vpn` コンテナ）から業務サーバ（`bizsrv:8000`）へネットワーク上届かないように Compose のネットワークを分け、トンネルの宛先を社内ポータル（`intranet`）だけにすること。VPN 用 DB ロール `vpn_gw` からは契約表 `contracts` を読めないように権限を絞ること（認証に要る表は読めること）。業務サーバ自体は動き続けること。
-3. **認証の監視（層3）**：ログインの成功・失敗、トンネルの利用・拒否を `vpn_auth_events`（`username, event_type, decision, alert, source_ip, detail`）に記録し、Directory で無効化されたアカウントの利用には `alert = TRUE` を立てること。パスワードとセッショントークンは記録しないこと。
+3. **認証の監視（層3）**：ログインの成功・失敗、トンネルの利用・拒否を `vpn_auth_events`（`username, event_type, decision, alert, source_ip, detail`）に記録し、Directory で無効化されたアカウントの利用と許可外の宛先への接続には `alert = TRUE` を立てること。パスワードとセッショントークンは記録しないこと。
 4. **持ち出しデータの最小化（層4・教材用に足した関連対策）**：業務サーバの `/share/contracts_export.csv` から口座番号の全桁を除き（下4桁だけ残す等）、保険証券番号など業務に要る列は残すこと。
 
 ### 3. 停止・ブランチ切り替え・答え合わせ
