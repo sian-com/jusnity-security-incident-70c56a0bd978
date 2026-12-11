@@ -1,9 +1,11 @@
-"""社内業務用サーバの教材用エミュレーター（main：脆弱構成）。
+"""社内業務用サーバの教材用エミュレーター（solution：修正済み構成）。
 
 保険契約データの「共有ファイル」を HTTP で配る小さなサーバです（すべて架空データ）。
 - GET /health
 - GET /share/                       共有フォルダの一覧
 - GET /share/contracts_export.csv   契約データの一括出力
+
+修正内容（層4・教材用に足した関連対策）：一括出力の口座番号は下4桁だけを残して伏せる。
 """
 import csv
 import io
@@ -14,13 +16,21 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import psycopg
 
 SERVICE = "jusnity-biz-records-lab"
-VARIANT = "vulnerable-main"
+VARIANT = "hardened-solution"
 DB_URL = os.environ["BIZ_DATABASE_URL"]
 
 EXPORT_COLUMNS = [
     "policy_no", "holder_name", "holder_address", "holder_phone", "holder_email",
     "product_type", "bank_name", "bank_account_no",
 ]
+ACCOUNT_COL = EXPORT_COLUMNS.index("bank_account_no")
+
+
+def mask_account(no: str) -> str:
+    no = str(no)
+    if len(no) <= 4:
+        return "*" * len(no)
+    return "*" * (len(no) - 4) + no[-4:]
 
 
 def db():
@@ -36,8 +46,9 @@ def build_export() -> str:
     w = csv.writer(buf, lineterminator="\n")
     w.writerow(EXPORT_COLUMNS)
     for r in rows:
-        # 脆弱：口座番号を全桁のまま共有フォルダの一括出力に含めている
-        w.writerow(r)
+        row = list(r)
+        row[ACCOUNT_COL] = mask_account(row[ACCOUNT_COL])
+        w.writerow(row)
     return buf.getvalue()
 
 

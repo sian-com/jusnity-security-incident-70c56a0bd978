@@ -9,5 +9,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY server.py .
 
+RUN useradd --system --uid 10001 --no-create-home labapp
+USER 10001
+
 EXPOSE 8000
 CMD ["python3", "server.py"]

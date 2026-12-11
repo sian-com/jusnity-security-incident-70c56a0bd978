@@ -1,6 +1,6 @@
-name: jusnity-lab-d205-main
+name: jusnity-lab-d205-solution
 
-# 教材用の意図的な脆弱構成。127.0.0.1 以外へ公開しないこと。
+# solution：4層の修正済み構成。教材用。127.0.0.1 以外へ公開しないこと。
 services:
   db:
     image: postgres:16-alpine
@@ -15,8 +15,11 @@ services:
       interval: 2s
       timeout: 3s
       retries: 20
+    networks:
+      - auth_net
+      - biz_net
 
-  # 社内業務用サーバ（保険契約データの共有ファイルを配る）
+  # 社内業務用サーバ：業務ネットワーク（外向き通信なし）だけに置き、VPN からは届かない
   bizsrv:
     build: ./bizsrv
     environment:
@@ -24,15 +27,19 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    networks:
+      - biz_net
 
-  # 社内ポータル（VPN 利用者が本来使う画面）
+  # 社内ポータル：VPN 利用者に開く区画（DMZ）だけに置く
   intranet:
     image: nginx:1.27-alpine
     volumes:
       - ./intranet/nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - ./intranet/html:/usr/share/nginx/html:ro
+    networks:
+      - dmz_net
 
-  # SSL-VPN ゲートウェイの教材用エミュレーター（ホストに公開する唯一の入口）
+  # VPN ゲートウェイ：公開用の vpn_edge、社内ポータル用の dmz_net、認証 DB 用の auth_net にだけ接続する
   vpn:
     build: ./vpn
     environment:
@@ -40,11 +47,20 @@ services:
     depends_on:
       db:
         condition: service_healthy
-      bizsrv:
-        condition: service_started
       intranet:
         condition: service_started
     ports:
       - "127.0.0.1:${LAB_PORT:-24740}:8080"
+    networks:
+      - vpn_edge
+      - dmz_net
+      - auth_net
 
-# 設計上の穴：全サービスが同じ既定ネットワークにいるため、VPN の内側から業務サーバへ直接届く
+networks:
+  vpn_edge: {}
+  dmz_net:
+    internal: true
+  auth_net:
+    internal: true
+  biz_net:
+    internal: true

@@ -62,7 +62,12 @@ INSERT INTO contracts VALUES
 CREATE ROLE vpn_gw  LOGIN PASSWORD 'vpn_gw_demo_pass';
 CREATE ROLE biz_app LOGIN PASSWORD 'biz_app_demo_pass';
 
--- 過大な権限：VPN ゲートウェイ用ロールにも業務データ（contracts）を含む全表の SELECT を与えている
-GRANT SELECT ON ALL TABLES IN SCHEMA public TO vpn_gw, biz_app;
+-- 最小権限（層2）：VPN ゲートウェイ用ロールは認証に要る表の SELECT と記録表への INSERT だけ。
+-- 契約表 contracts は業務サーバ用ロールだけが読める。記録表の改ざん（UPDATE/DELETE）はどちらにも許さない。
+REVOKE ALL ON SCHEMA public FROM PUBLIC;
+GRANT USAGE ON SCHEMA public TO vpn_gw, biz_app;
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC;
+GRANT SELECT ON directory_accounts, vpn_local_accounts TO vpn_gw;
 GRANT INSERT ON vpn_auth_events TO vpn_gw;
 GRANT USAGE ON SEQUENCE vpn_auth_events_event_id_seq TO vpn_gw;
+GRANT SELECT ON contracts TO biz_app;

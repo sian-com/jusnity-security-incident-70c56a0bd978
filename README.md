@@ -16,8 +16,8 @@
 
 | ブランチ | 中身 | 用途 |
 |---|---|---|
-| `main`（現在） | **脆弱な構成のみ**＋再現スクリプト `scripts/reproduce.sh` | 穴の再現と、人または AI エージェントによる多層修正の練習（解答なし） |
-| `solution` | **4層の修正済み構成**＋厳密検証スクリプト `scripts/verify_fixed.sh` | 修正後の答え合わせ用（`git checkout solution` で確認） |
+| `main` | **脆弱な構成のみ**＋再現スクリプト `scripts/reproduce.sh` | 穴の再現と、人または AI エージェントによる多層修正の練習（解答なし） |
+| `solution`（現在） | **4層の修正済み構成**＋厳密検証スクリプト `scripts/verify_fixed.sh` | 修正後の答え合わせ用（`git checkout solution` で確認） |
 
 ## 構成図（`main` ブランチ）
 
@@ -36,6 +36,15 @@
                             └ vpn_gw ロールが契約表 contracts まで SELECT できる
    （全サービスが同じ既定ネットワーク上にある）
 ```
+
+## `solution` ブランチの修正内容
+
+| 層 | 修正したファイル | 内容 | `verify_fixed.sh` の確かめ方 |
+|---|---|---|---|
+| 1 認証情報の失効 | `vpn/server.py` | 認証時に Directory の `status = 'active'` を必須にし、トンネル利用のたびにも確かめて `disabled` ならセッションを破棄（`401 session_revoked`）。無効化・パスワード違い・存在しないユーザーは同じ `401 invalid_credentials` | `ex_staff01` の拒否、有効アカウントの正常ログイン、`staff02` を実行中に無効化して既存セッションと再ログインの両方が拒否されること |
+| 2 到達範囲の分離 | `docker-compose.yml`、`db/init.sql`、`vpn/server.py`、`*/Dockerfile` | ネットワークを `vpn_edge`／`dmz_net`／`auth_net`／`biz_net` に分け、`vpn` と `bizsrv` が同じネットワークに入らない。業務側は `internal: true`（外向き通信なし）。トンネルの宛先は `intranet` だけ。`vpn_gw` ロールは認証表の SELECT と記録表の INSERT だけ。アプリは非 root（UID 10001）で動かす | トンネルで `bizsrv` が `403`、`vpn` コンテナから `bizsrv:8000` へ TCP 接続できない、`vpn_gw` の契約表 SELECT・記録表の改ざんが `42501`、公開ポートが `127.0.0.1` の1つだけ |
+| 3 認証の監視 | `vpn/server.py` | ログイン・トンネル利用の成否を `vpn_auth_events` に記録し、無効化アカウントの利用と許可外の宛先に `alert = TRUE`。パスワードとトークンは記録しない | この回の11件のリクエストと記録が1対1で一致し、パスワード・トークン・業務データを含まないこと |
+| 4 持ち出しデータの最小化 | `bizsrv/server.py` | 一括出力の口座番号を下4桁だけ残して伏せる（`***0011`） | 4件の保険証券番号と業務列が残り、全桁の口座番号が無いこと |
 
 ## 公式発表の事実と教材用に創作した実装の境界
 
